@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>카드뉴스 자동화 시스템</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans);padding:1rem 0}
+input,select,textarea{font-family:var(--font-sans);font-size:13px;color:var(--color-text-primary);background:var(--color-background-primary);border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);padding:8px 10px;width:100%;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--color-border-primary)}
+input[type=color]{padding:3px;height:36px;width:36px;cursor:pointer}
+input[type=range]{padding:0;height:4px;border:none;background:transparent;accent-color:#e11d48}
+button.primary{background:#e11d48;color:white;border:none;border-radius:var(--border-radius-md);padding:9px 18px;font-size:13px;font-weight:500;cursor:pointer;font-family:var(--font-sans)}
+button.primary:disabled{opacity:0.5;cursor:default}
+button.ghost{background:transparent;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);padding:7px 14px;font-size:12px;cursor:pointer;color:var(--color-text-primary);font-family:var(--font-sans)}
+button.ghost:hover{background:var(--color-background-secondary)}
+.panel{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:1rem 1.25rem;margin-bottom:1rem}
+.label{font-size:11px;color:var(--color-text-secondary);margin-bottom:4px}
+.section-title{font-size:13px;font-weight:500;margin-bottom:12px;color:var(--color-text-primary)}
+.grid-cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+.color-row{display:flex;gap:6px;align-items:center}
+.phase-bar{display:flex;gap:0;background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:12px 16px;margin-bottom:1.5rem}
+.phase-item{flex:1;min-width:0}
+.phase-name{font-size:12px;font-weight:500;color:var(--color-text-tertiary);transition:color .3s}
+.phase-name.active{color:#e11d48}
+.phase-name.done{color:var(--color-text-primary)}
+.phase-desc{font-size:11px;color:var(--color-text-tertiary);margin-top:2px}
+.phase-track{height:3px;margin-top:6px;border-radius:2px;background:var(--color-border-tertiary);transition:background .4s}
+.phase-track.active{background:#e11d48}
+.phase-track.done{background:var(--color-text-secondary)}
+.phase-arrow{color:var(--color-text-tertiary);font-size:13px;padding:0 8px;flex-shrink:0;align-self:center}
+.cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:36px;padding-top:4px}
+.card-slot{display:flex;flex-direction:column;align-items:center;gap:10px}
+.card-wrap{transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+.card-frame{width:340px;height:340px;position:relative;border-radius:16px;overflow:hidden;font-family:'Noto Sans KR',sans-serif}
+.card-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.card-overlay{position:absolute;inset:0}
+.card-grain{position:absolute;inset:0;opacity:.1;pointer-events:none}
+.card-badge{position:absolute;top:14px;left:14px;font-size:10px;font-weight:700;padding:3px 9px;border-radius:20px;letter-spacing:1.5px;color:white}
+.card-brand{position:absolute;top:15px;right:14px;font-size:9px;letter-spacing:2px;text-transform:uppercase;font-weight:300;color:rgba(255,255,255,.55)}
+.card-content{position:absolute;bottom:0;left:0;right:0;padding:20px 18px 20px}
+.card-tag{font-family:'Nanum Pen Script',cursive;font-size:26px;line-height:1.1;margin-bottom:5px}
+.card-title{color:#fff;font-size:17px;font-weight:900;line-height:1.35;margin-bottom:8px;text-shadow:0 1px 3px rgba(0,0,0,.3)}
+.card-body{color:rgba(255,255,255,.78);font-size:11px;line-height:1.7;font-weight:300}
+.card-accent{position:absolute;bottom:0;left:0;right:0;height:3px}
+.row-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.error-box{padding:10px 14px;background:var(--color-background-danger);border:0.5px solid var(--color-border-danger);border-radius:var(--border-radius-md);color:var(--color-text-danger);font-size:13px;margin-bottom:1rem}
+.gen-row{display:flex;align-items:center;gap:16px;margin-top:12px}
+.count-row{display:flex;align-items:center;gap:10px;flex:1}
+.count-label{font-size:13px;color:var(--color-text-secondary);white-space:nowrap}
+.count-val{font-size:13px;font-weight:500;min-width:28px}
+.badge-live{display:inline-block;font-size:10px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--color-background-success);color:var(--color-text-success);margin-left:6px}
+</style>
+
+<div id="app">
+  <div id="pipeline" class="phase-bar"></div>
+
+  <div class="panel">
+    <div class="section-title">브랜드 설정</div>
+    <div class="grid-cfg">
+      <div><div class="label">브랜드명</div><input id="bname" value="BRAND" placeholder="브랜드명" /></div>
+      <div><div class="label">메인 컬러</div><div class="color-row"><input type="color" id="cprimary" value="#111827" oninput="syncColor('primary',this.value)"><input id="tprimary" value="#111827" oninput="syncColorFromText('primary',this.value)" style="flex:1;font-family:var(--font-mono);font-size:12px"></div></div>
+      <div><div class="label">서브 컬러</div><div class="color-row"><input type="color" id="csecondary" value="#e11d48" oninput="syncColor('secondary',this.value)"><input id="tsecondary" value="#e11d48" oninput="syncColorFromText('secondary',this.value)" style="flex:1;font-family:var(--font-mono);font-size:12px"></div></div>
+      <div><div class="label">강조 컬러 (손글씨)</div><div class="color-row"><input type="color" id="caccent" value="#fbbf24" oninput="syncColor('accent',this.value)"><input id="taccent" value="#fbbf24" oninput="syncColorFromText('accent',this.value)" style="flex:1;font-family:var(--font-mono);font-size:12px"></div></div>
+      <div><div class="label">보이스 프로필</div>
+        <select id="voice">
+          <option value="professional">프로페셔널</option>
+          <option value="casual">캐주얼</option>
+          <option value="inspiring">인스파이링</option>
+          <option value="educational">에듀케이셔널</option>
+        </select>
+      </div>
+      <div><div class="label">Anthropic API Key <span style="opacity:.6;color:#e11d48">*필수</span></div><input type="password" id="akey" placeholder="sk-ant-..." /></div>
+      <div><div class="label">Unsplash API Key <span style="opacity:.6">(없으면 그라디언트)</span></div><input type="password" id="ukey" placeholder="your-unsplash-access-key" /></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="section-title">콘텐츠 생성</div>
+    <textarea id="topic" rows="3" placeholder="카드뉴스 주제를 입력하세요&#10;예) 소상공인 인테리어 지원금 신청 방법" style="resize:vertical;line-height:1.6;font-size:14px"></textarea>
+    <div class="gen-row">
+      <div class="count-row">
+        <span class="count-label">카드 수</span>
+        <input type="range" min="1" max="10" value="5" step="1" id="ccount" oninput="document.getElementById('ccval').textContent=this.value+'장'" style="flex:1">
+        <span class="count-val" id="ccval">5장</span>
+      </div>
+      <button class="primary" id="genbtn" onclick="generate()">카드뉴스 생성</button>
+    </div>
+  </div>
+
+  <div id="errorbox" class="error-box" style="display:none"></div>
+
+  <div id="results" style="display:none">
+    <div class="row-top">
+      <div style="font-size:13px;font-weight:500" id="resultcount"></div>
+      <button class="ghost" onclick="downloadAll()">전체 다운로드 PNG</button>
+    </div>
+    <div class="cards-grid" id="cardsgrid"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+(function(){
+  const style=document.createElement('style');
+  style.textContent="@import url('https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@300;400;700;900&display=swap');";
+  document.head.appendChild(style);
+})();
+
+const VOICES={
+  professional:{en:"formal, authoritative, clear, trustworthy"},
+  casual:{en:"friendly, warm, conversational, relatable"},
+  inspiring:{en:"motivational, emotional, powerful, action-oriented"},
+  educational:{en:"informative, step-by-step, curious, helpful"}
+};
+const PHASES=[
+  {key:"curating",label:"큐레이션",desc:"AI 카피 생성"},
+  {key:"fetching",label:"호출",desc:"스톡 사진 검색"},
+  {key:"unifying",label:"통일화",desc:"브랜드 적용"},
+  {key:"done",label:"안전망",desc:"검수 완료"}
+];
+const ROTATIONS=[-1.5,0.8,-0.5,1.2,-1.0,0.6,-1.3,0.9,-0.7,1.4];
+
+let currentPhase="idle";
+let generatedCards=[];
+
+function renderPipeline(){
+  const el=document.getElementById('pipeline');
+  const phaseIdx=PHASES.findIndex(p=>p.key===currentPhase);
+  let html='';
+  PHASES.forEach((p,i)=>{
+    const isActive=currentPhase===p.key;
+    const isDone=currentPhase==='done'||(["curating","fetching","unifying"].includes(currentPhase)&&phaseIdx>i);
+    html+=`<div class="phase-item">
+      <div class="phase-name ${isActive?'active':isDone?'done':''}">${p.label}</div>
+      <div class="phase-desc">${p.desc}</div>
+      <div class="phase-track ${isActive?'active':isDone?'done':''}"></div>
+    </div>`;
+    if(i<PHASES.length-1) html+=`<div class="phase-arrow">→</div>`;
+  });
+  el.innerHTML=html;
+}
+
+function hexToRgba(hex,alpha){
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function getBrand(){
+  return{
+    name:document.getElementById('bname').value||'BRAND',
+    primary:document.getElementById('cprimary').value,
+    secondary:document.getElementById('csecondary').value,
+    accent:document.getElementById('caccent').value,
+    voice:document.getElementById('voice').value,
+    anthropicKey:document.getElementById('akey').value.trim(),
+    unsplashKey:document.getElementById('ukey').value.trim()
+  };
+}
+
+function syncColor(key,val){
+  document.getElementById('t'+key).value=val;
+  if(generatedCards.length>0) reRenderCards();
+}
+function syncColorFromText(key,val){
+  if(/^#[0-9a-fA-F]{6}$/.test(val)) document.getElementById('c'+key).value=val;
+}
+
+function setPhase(p){
+  currentPhase=p;
+  renderPipeline();
+}
+
+function showError(msg){
+  const el=document.getElementById('errorbox');
+  el.textContent=msg;
+  el.style.display='block';
+}
+function hideError(){
+  document.getElementById('errorbox').style.display='none';
+}
+
+function buildCardHTML(card,brand,index){
+  const rot=ROTATIONS[index%10];
+  const GRADS=[
+    [brand.primary,brand.secondary],
+    [brand.secondary,brand.accent],
+    [brand.primary,brand.accent],
+    ["#1e293b",brand.secondary],
+    ["#0f172a",brand.accent]
+  ];
+  const[c1,c2]=GRADS[index%GRADS.length];
+  const bg=`linear-gradient(145deg,${c1},${c2})`;
+  const hasImg=card.imageUrl;
+  const overlay=hasImg
+    ?`background:linear-gradient(to bottom,${hexToRgba(brand.primary,.25)},${hexToRgba(brand.primary,.88)})`
+    :'background:rgba(0,0,0,0.15)';
+
+  return `<div class="card-slot">
+    <div class="card-wrap" style="transform:rotate(${rot}deg)"
+      onmouseenter="this.style.transform='rotate(0deg) scale(1.04)'"
+      onmouseleave="this.style.transform='rotate(${rot}deg)'">
+      <div class="card-frame" id="cn-${index}" style="background:${bg}">
+        ${hasImg?`<img class="card-img" src="${card.imageUrl}" alt="" crossorigin="anonymous">`:''}
+        <div class="card-overlay" style="${overlay}"></div>
+        <svg class="card-grain" xmlns="http://www.w3.org/2000/svg" style="mix-blend-mode:overlay">
+          <filter id="gn${index}">
+            <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="4" stitchTiles="stitch"/>
+            <feColorMatrix type="saturate" values="0"/>
+          </filter>
+          <rect width="100%" height="100%" filter="url(#gn${index})"/>
+        </svg>
+        <div class="card-badge" style="background:${brand.secondary}">${String(card.n).padStart(2,'0')}</div>
+        <div class="card-brand">${brand.name}</div>
+        <div class="card-content">
+          <div class="card-tag" style="color:${brand.accent}">${card.tag}</div>
+          <div class="card-title">${card.title}</div>
+          <div class="card-body">${card.body}</div>
+        </div>
+        <div class="card-accent" style="background:${brand.accent}"></div>
+      </div>
+    </div>
+    <button class="ghost" onclick="downloadOne(${index})" style="font-size:11px;padding:5px 14px">저장</button>
+  </div>`;
+}
+
+function reRenderCards(){
+  const brand=getBrand();
+  const grid=document.getElementById('cardsgrid');
+  grid.innerHTML=generatedCards.map((c,i)=>buildCardHTML(c,brand,i)).join('');
+}
+
+async function generate(){
+  const topic=document.getElementById('topic').value.trim();
+  if(!topic)return;
+  const count=parseInt(document.getElementById('ccount').value);
+  const brand=getBrand();
+
+  if(!brand.anthropicKey){
+    showError('오류: Anthropic API 키를 입력해주세요.');
+    return;
+  }
+
+  document.getElementById('genbtn').disabled=true;
+  document.getElementById('results').style.display='none';
+  hideError();
+  generatedCards=[];
+
+  try{
+    setPhase('curating');
+    const voice=VOICES[brand.voice];
+    const res=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "x-api-key":brand.anthropicKey,
+        "anthropic-version":"2023-06-01",
+        "anthropic-dangerous-allow-browser":"true"
+      },
+      body:JSON.stringify({
+        model:"claude-sonnet-4-20250514",
+        max_tokens:1000,
+        system:`You are a Korean card news content writer. Write in a ${voice.en} tone for brand "${brand.name}". Return ONLY valid JSON, no markdown, no extra text.`,
+        messages:[{role:"user",content:`Create exactly ${count} card news scripts about: "${topic}"
+
+Return ONLY this JSON:
+{"cards":[{"n":1,"title":"임팩트 있는 한국어 제목 (10-20자)","body":"2-3문장 핵심 내용, ${voice.en} 톤","tag":"강조 키워드 2-4자","photo":"english keyword for stock photo"}]}`}]
+      })
+    });
+    const d=await res.json();
+    const txt=d.content.filter(b=>b.type==="text").map(b=>b.text).join("");
+    const json=JSON.parse(txt.replace(/```json|```/g,"").trim());
+
+    setPhase('fetching');
+    const withPhotos=await Promise.all(json.cards.map(async(card,i)=>{
+      let imageUrl=null;
+      if(brand.unsplashKey){
+        try{
+          const r=await fetch(`https://api.unsplash.com/photos/random?query=${encodeURIComponent(card.photo)}&orientation=squarish&client_id=${brand.unsplashKey}`);
+          const pd=await r.json();
+          imageUrl=pd.urls?.regular||null;
+        }catch{}
+      }
+      return{...card,imageUrl};
+    }));
+
+    setPhase('unifying');
+    await new Promise(r=>setTimeout(r,700));
+
+    generatedCards=withPhotos;
+    const grid=document.getElementById('cardsgrid');
+    grid.innerHTML=withPhotos.map((c,i)=>buildCardHTML(c,brand,i)).join('');
+    document.getElementById('resultcount').innerHTML=`${withPhotos.length}장 생성 완료 <span class="badge-live">완료</span>`;
+    document.getElementById('results').style.display='block';
+    setPhase('done');
+
+  }catch(err){
+    setPhase('error');
+    showError('오류: '+err.message+' — 다시 시도하거나 API 키를 확인하세요.');
+  }finally{
+    document.getElementById('genbtn').disabled=false;
+  }
+}
+
+async function downloadOne(idx){
+  const el=document.getElementById('cn-'+idx);
+  if(!el)return;
+  if(typeof html2canvas==='undefined'){alert('html2canvas 로딩 중입니다. 잠시 후 다시 시도하세요.');return;}
+  const brand=getBrand();
+  const canvas=await html2canvas(el,{scale:3.18,useCORS:true,logging:false,backgroundColor:null,allowTaint:false});
+  const a=document.createElement('a');
+  a.download=`${brand.name}_카드뉴스_${String(idx+1).padStart(2,'0')}.png`;
+  a.href=canvas.toDataURL('image/png',1.0);
+  a.click();
+}
+
+async function downloadAll(){
+  for(let i=0;i<generatedCards.length;i++){
+    await downloadOne(i);
+    await new Promise(r=>setTimeout(r,500));
+  }
+}
+
+renderPipeline();
+document.getElementById('bname').addEventListener('input',()=>{if(generatedCards.length)reRenderCards()});
+['cprimary','csecondary','caccent'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',()=>{if(generatedCards.length)reRenderCards()});
+});
+</script>
+</body>
+</html>
